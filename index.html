@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Feri – Edzésnapló</title>
+
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1f7a4d" />
+
+  <style>
+    :root { --bg:#0b1210; --card:#111c18; --muted:#9fb2aa; --text:#e7f2ee; --line:#1c2e28; }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(1200px 800px at 20% 0%, #143327, var(--bg));
+      color:var(--text);
+    }
+    header{
+      position:sticky; top:0; backdrop-filter: blur(10px);
+      background: rgba(11,18,16,.8); border-bottom:1px solid var(--line);
+      padding:14px 16px;
+    }
+    h1{ margin:0; font-size:18px; letter-spacing:.2px; }
+    main{ padding:16px; max-width:980px; margin:0 auto; }
+    .grid{ display:grid; gap:12px; grid-template-columns: 1fr; }
+    @media(min-width:900px){ .grid{ grid-template-columns: 1.2fr .8fr; } }
+    .card{
+      background: linear-gradient(180deg, rgba(17,28,24,.95), rgba(17,28,24,.75));
+      border:1px solid var(--line); border-radius:16px; padding:14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    select, input, textarea, button{
+      border-radius:12px; border:1px solid var(--line);
+      background:#0d1714; color:var(--text);
+      padding:10px 12px; font-size:14px;
+    }
+    textarea{ width:100%; min-height:84px; resize:vertical; }
+    button{ cursor:pointer; }
+    button.primary{ background:#1f7a4d; border-color:#1f7a4d; }
+    button.ghost{ background:transparent; }
+    .muted{ color:var(--muted); font-size:13px; }
+    .title{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+    .pill{
+      display:inline-flex; align-items:center; gap:8px;
+      border:1px solid var(--line); border-radius:999px; padding:6px 10px;
+      background: rgba(13,23,20,.7);
+      color: var(--muted); font-size:13px;
+    }
+    .workout-title{ margin:10px 0 6px; font-weight:650; }
+    .list{ margin:0; padding-left:18px; }
+    .list li{ margin:6px 0; }
+    .split{ display:grid; grid-template-columns: 1fr; gap:10px; }
+    @media(min-width:600px){ .split{ grid-template-columns: 1fr 1fr; } }
+    .log-item{
+      border:1px solid var(--line); border-radius:14px; padding:10px 12px;
+      background: rgba(13,23,20,.55);
+    }
+    .log-head{ display:flex; justify-content:space-between; gap:10px; }
+    .tiny{ font-size:12px; color:var(--muted); }
+    .danger{ color:#ffb4b4; border-color:#5a1c1c; }
+    .ok{ color:#b9ffd9; }
+    .hr{ height:1px; background:var(--line); margin:12px 0; }
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>Feri – Edzésnapló (PWA)</h1>
+    <span class="pill" id="statusPill">Offline-kész ✅</span>
+  </div>
+</header>
+
+<main>
+  <div class="grid">
+
+    <!-- BAL: Edzés kiválasztás + naplózás -->
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="muted">Válassz szintet és edzést, majd naplózd.</div>
+        </div>
+        <div class="pill">
+          Összes edzés: <span id="totalCount" class="ok">0</span>
+        </div>
+        <div class="pill">
+          Heti edzés: <span id="weekCount" class="ok">0</span>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="split">
+        <div>
+          <label class="muted">Szint</label><br/>
+          <select id="levelSel"></select>
+        </div>
+        <div>
+          <label class="muted">Edzésnap</label><br/>
+          <select id="workoutSel"></select>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <div id="workoutView"></div>
+
+      <div class="hr"></div>
+
+      <div class="split">
+        <div>
+          <label class="muted">Dátum</label><br/>
+          <input id="dateInp" type="date" />
+        </div>
+        <div>
+          <label class="muted">Hangulat / Energia (1–5)</label><br/>
+          <select id="energySel">
+            <option value="1">1 – nagyon fáradt</option>
+            <option value="2">2</option>
+            <option value="3" selected>3 – oké</option>
+            <option value="4">4</option>
+            <option value="5">5 – szárnyalok</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <label class="muted">Megjegyzés (pl. vérnyomás, alvás, fáj valami, mit ettél)</label>
+        <textarea id="noteInp" placeholder="Ma…"></textarea>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <button class="primary" id="saveBtn">Edzés naplózása</button>
+        <button class="ghost" id="quickBtn">Gyors napló (csak edzés + dátum)</button>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="row">
+        <button id="exportBtn">Export (JSON)</button>
+        <label class="pill" style="cursor:pointer;">
+          Import
+          <input id="importFile" type="file" accept="application/json" style="display:none;">
+        </label>
+        <button class="danger" id="wipeBtn">MINDEN TÖRLÉSE</button>
+      </div>
+
+      <p class="tiny" style="margin-top:10px;">
+        Tipp: PWA telepítéshez böngészőben nyisd meg, majd <b>„Hozzáadás a kezdőképernyőhöz / Install app”</b>.
+      </p>
+    </section>
+
+    <!-- JOBB: Naplólista -->
+    <aside class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="workout-title">Napló</div>
+          <div class="tiny">Legutóbbi bejegyzések</div>
+        </div>
+        <button class="ghost" id="sortBtn" title="Rendezés">Rendezés: új → régi</button>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="row" style="margin-bottom:10px;">
+        <input id="searchInp" placeholder="Keresés (pl. láb, A nap, fáj...)" style="flex:1" />
+        <button id="clearSearchBtn">Törlés</button>
+      </div>
+
+      <div id="logList" style="display:grid; gap:10px;"></div>
+
+      <p class="tiny" style="margin-top:12px;">
+        Minden adat a telefonodon marad (localStorage). Exporttal biztonsági mentést tudsz csinálni.
+      </p>
+    </aside>
+
+  </div>
+</main>
+
+<script>
+  // --- Edzéstervek (kezdő / középhaladó / haladó) ---
+  const PLANS = {
+    "Kezdő": [
+      {
+        name: "A nap – Teljes test + állóképesség",
+        warmup: [
+          "2 perc helyben járás + kar munka",
+          "Ízületi körök: boka–térd–csípő–váll (30-30 mp)",
+          "10 könnyű guggolás székhez",
+          "10 falnál fekvőtámasz",
+          "1 perc nyugodt orrlégzés"
+        ],
+        main: [
+          "Székhez guggolás 3×10",
+          "Falnál fekvőtámasz 3×8–12",
+          "Lapockazárás állva 3×15",
+          "Farizom lábemelés hátra 3×12/láb",
+          "Falnál plank 3×20–40 mp"
+        ],
+        cardio: [
+          "3 kör: 1 perc tempós járás + 30 mp térdemelés + 30 mp sarok-fenék + 1 perc könnyű guggolás/kar emel"
+        ],
+        stretch: [
+          "Vádli 45 mp/láb",
+          "Combhajlító 45 mp/láb",
+          "Csípőhorpasz 45 mp/láb",
+          "Mellkasnyitás falnál 45 mp/oldal",
+          "Hát: dombor-homor 10 lassú"
+        ]
+      },
+      {
+        name: "B nap – Alsótest + mobilitás",
+        warmup: [
+          "2 perc lépegetés",
+          "Csípőkörzés 60 mp",
+          "Térdkörzés 30 mp",
+          "Bokamobilitás falnál 10-10",
+          "10 fél guggolás"
+        ],
+        main: [
+          "Guggolás székhez 4×8–12",
+          "Kitörés hátra kapaszkodva 3×6–10/láb",
+          "Vádli emelés 3×15–25",
+          "Oldalsó lábemelés 3×12/láb",
+          "Állva térdemelés 3×10/láb"
+        ],
+        cardio: [
+          "10–20 perc tempós séta (ha bent: helyben járás + lépcső, amennyi jólesik)"
+        ],
+        stretch: [
+          "Comb elülső 45 mp/láb",
+          "Combhajlító 45 mp/láb",
+          "Farizom (piriformis) 45 mp/láb",
+          "Boka nyújtás 45 mp/láb"
+        ]
+      },
+      {
+        name: "C nap – Felsőtest + törzs (kímélő)",
+        warmup: [
+          "Karkörzés 20-20",
+          "Vállkörzés 20-20",
+          "Lapockazárás 2×10",
+          "Csukló körzés 30 mp",
+          "10 falnál fekvő"
+        ],
+        main: [
+          "Falnál / pulton fekvőtámasz 4×8–12",
+          "Szűk falnál fekvő (tricepsz) 3×6–10",
+          "Törzsdöntés + karhúzás (mintha eveznél) 3×12",
+          "Oldalsó plank falnál 3×20–30 mp/oldal",
+          "Hason fekve „Y-T” kar emelés 2×10"
+        ],
+        cardio: [
+          "6 kör: 30 mp térdemelés + 30 mp pihenő (orr-légzéssel)"
+        ],
+        stretch: [
+          "Váll nyújtás 45 mp/oldal",
+          "Mellkasnyitás 45 mp",
+          "Alkar nyújtás 30-30 mp",
+          "Nyak finom oldalra dönt 20-20 mp"
+        ]
+      }
+    ],
+
+    "Középhaladó": [
+      {
+        name: "A nap – Teljes test erő",
+        warmup: [
+          "2 perc könnyű ugrálás nélküli gyors járás",
+          "Ízületi körök 2 perc",
+          "10 guggolás",
+          "8 pultos/földi fekvő",
+          "20 mp plank"
+        ],
+        main: [
+          "Guggolás 4×10–15",
+          "Kitörés hátra 3×8–12/láb",
+          "Fekvőtámasz 4×8–15",
+          "Döntött húzás gumiszalaggal / asztal alatt 4×6–12",
+          "Plank 3×40–70 mp",
+          "Fekvő lábemelés 3×8–12"
+        ],
+        cardio: [
+          "8–12 kör: 30 mp guggolás + 30 mp térdemelés + 30 mp pihenő"
+        ],
+        stretch: [
+          "Csípőhorpasz 60 mp/láb",
+          "Combhajlító 60 mp/láb",
+          "Mellkas 60 mp",
+          "Hát csavarás fekve 45 mp/oldal"
+        ]
+      },
+      {
+        name: "B nap – Felsőtest + törzs",
+        warmup: [
+          "Váll/kar mobilitás 2 perc",
+          "Csukló 1 perc",
+          "8–10 könnyű fekvő",
+          "Lapocka aktiválás 2×10"
+        ],
+        main: [
+          "Fekvőtámasz 5×6–12",
+          "Szűk fekvő 3×6–10",
+          "Pike tartás 3×20–40 mp",
+          "Hát: gumiszalagos evezés 4×10–15",
+          "Oldalsó plank 3×30–50 mp/oldal",
+          "Hollow hold 3×20–40 mp"
+        ],
+        cardio: [
+          "15–25 perc tempós séta / lépcsőzés (kímélő)"
+        ],
+        stretch: [
+          "Váll 60 mp/oldal",
+          "Mellkas 60 mp",
+          "Csukló/alkar 45 mp",
+          "Hát 10 lassú hullám"
+        ]
+      }
+    ],
+
+    "Haladó": [
+      {
+        name: "A nap – Erő + kontroll",
+        warmup: [
+          "3 perc fokozódó tempós járás",
+          "Mobilitás: csípő + váll 3 perc",
+          "2×10 guggolás",
+          "2×8 fekvő",
+          "30 mp plank"
+        ],
+        main: [
+          "Bolgár guggolás 4×8–12/láb",
+          "Mélységi guggolás 4×10–20",
+          "Fekvőtámasz variáció 5×8–20",
+          "Húzódzkodás / döntött húzás 5×5–12",
+          "L-ülés progresszió 5×10–30 mp",
+          "Hollow hold 4×30–60 mp"
+        ],
+        cardio: [
+          "20 perc saját testsúlyos kör: 40 mp munka / 20 mp pihenő (guggolás, fekvő, térdemelés, plank váltva)"
+        ],
+        stretch: [
+          "Csípő 60–90 mp/láb",
+          "Comb 60–90 mp/láb",
+          "Mellkas + váll 60–90 mp",
+          "Gerinc csavarás 60 mp/oldal"
+        ]
+      }
+    ]
+  };
+
+  // --- Tárolás ---
+  const LS_KEY = "feri_edzesnaplo_v1";
+  const PREF_KEY = "feri_edzesnaplo_prefs_v1";
+
+  function loadState(){
+    try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; }
+    catch { return []; }
+  }
+  function saveState(items){
+    localStorage.setItem(LS_KEY, JSON.stringify(items));
+  }
+  function loadPrefs(){
+    try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; }
+    catch { return {}; }
+  }
+  function savePrefs(p){
+    localStorage.setItem(PREF_KEY, JSON.stringify(p));
+  }
+
+  // --- UI elemek ---
+  const levelSel = document.getElementById("levelSel");
+  const workoutSel = document.getElementById("workoutSel");
+  const workoutView = document.getElementById("workoutView");
+  const dateInp = document.getElementById("dateInp");
+  const noteInp = document.getElementById("noteInp");
+  const energySel = document.getElementById("energySel");
+  const saveBtn = document.getElementById("saveBtn");
+  const quickBtn = document.getElementById("quickBtn");
+  const logList = document.getElementById("logList");
+  const totalCount = document.getElementById("totalCount");
+  const weekCount = document.getElementById("weekCount");
+  const exportBtn = document.getElementById("exportBtn");
+  const importFile = document.getElementById("importFile");
+  const wipeBtn = document.getElementById("wipeBtn");
+  const sortBtn = document.getElementById("sortBtn");
+  const searchInp = document.getElementById("searchInp");
+  const clearSearchBtn = document.getElementById("clearSearchBtn");
+
+  let sortNewToOld = true;
+
+  function isoToday(){
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth()+1).padStart(2,"0");
+    const dd = String(d.getDate()).padStart(2,"0");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  dateInp.value = isoToday();
+
+  function setOptions(){
+    levelSel.innerHTML = "";
+    Object.keys(PLANS).forEach(l=>{
+      const opt = document.createElement("option");
+      opt.value = l; opt.textContent = l;
+      levelSel.appendChild(opt);
+    });
+
+    const prefs = loadPrefs();
+    if (prefs.level && PLANS[prefs.level]) levelSel.value = prefs.level;
+
+    refreshWorkoutOptions();
+    if (prefs.workoutIndex != null){
+      workoutSel.selectedIndex = Math.min(prefs.workoutIndex, workoutSel.options.length-1);
+    }
+    renderWorkout();
+  }
+
+  function refreshWorkoutOptions(){
+    const lvl = levelSel.value;
+    workoutSel.innerHTML = "";
+    PLANS[lvl].forEach((w,i)=>{
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = w.name;
+      workoutSel.appendChild(opt);
+    });
+  }
+
+  function renderWorkout(){
+    const lvl = levelSel.value;
+    const idx = Number(workoutSel.value || 0);
+    const w = PLANS[lvl][idx];
+
+    workoutView.innerHTML = `
+      <div class="workout-title">${w.name}</div>
+      <div class="tiny">Szint: <span class="mono">${lvl}</span></div>
+
+      <div class="hr"></div>
+
+      <div class="workout-title">☀️ Bemelegítés</div>
+      <ul class="list">${w.warmup.map(x=>`<li>${x}</li>`).join("")}</ul>
+
+      <div class="workout-title">💪 Fő rész</div>
+      <ul class="list">${w.main.map(x=>`<li>${x}</li>`).join("")}</ul>
+
+      <div class="workout-title">🫀 Állóképesség</div>
+      <ul class="list">${w.cardio.map(x=>`<li>${x}</li>`).join("")}</ul>
+
+      <div class="workout-title">🌿 Nyújtás</div>
+      <ul class="list">${w.stretch.map(x=>`<li>${x}</li>`).join("")}</ul>
+    `;
+
+    savePrefs({ level:lvl, workoutIndex: idx });
+  }
+
+  function weekKey(dateIso){
+    const d = new Date(dateIso + "T00:00:00");
+    // ISO week approx: count week by Monday start (simple)
+    const day = (d.getDay()+6)%7; // 0=Mon
+    d.setDate(d.getDate() - day);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth()+1).padStart(2,"0");
+    const dd = String(d.getDate()).padStart(2,"0");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function updateStats(items){
+    totalCount.textContent = items.length;
+
+    const thisWeek = weekKey(isoToday());
+    const wc = items.filter(it => weekKey(it.date) === thisWeek).length;
+    weekCount.textContent = wc;
+  }
+
+  function renderLog(){
+    const items = loadState();
+    updateStats(items);
+
+    const q = (searchInp.value || "").trim().toLowerCase();
+
+    let filtered = items.filter(it=>{
+      if (!q) return true;
+      return (it.level + " " + it.workout + " " + (it.note||"")).toLowerCase().includes(q);
+    });
+
+    filtered.sort((a,b)=>{
+      const da = a.date, db = b.date;
+      if (da === db) return (sortNewToOld ? b.ts-a.ts : a.ts-b.ts);
+      return sortNewToOld ? (db.localeCompare(da)) : (da.localeCompare(db));
+    });
+
+    logList.innerHTML = "";
+    if (filtered.length === 0){
+      logList.innerHTML = `<div class="muted">Még nincs bejegyzés. 🫂</div>`;
+      return;
+    }
+
+    filtered.slice(0, 60).forEach((it)=>{
+      const el = document.createElement("div");
+      el.className = "log-item";
+      el.innerHTML = `
+        <div class="log-head">
+          <div><b>${it.date}</b> · <span class="mono">${it.level}</span></div>
+          <button class="danger" data-id="${it.id}">Törlés</button>
+        </div>
+        <div class="tiny" style="margin-top:6px;">${it.workout}</div>
+        <div class="tiny">Energia: ${"⭐".repeat(Number(it.energy||3))}</div>
+        ${it.note ? `<div style="margin-top:8px;">${escapeHtml(it.note).replace(/\n/g,"<br/>")}</div>` : ""}
+      `;
+      el.querySelector("button").addEventListener("click", ()=>removeItem(it.id));
+      logList.appendChild(el);
+    });
+  }
+
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, s=>({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    }[s]));
+  }
+
+  function addItem(full){
+    const items = loadState();
+    items.push(full);
+    saveState(items);
+    renderLog();
+  }
+
+  function removeItem(id){
+    const items = loadState().filter(it=>it.id !== id);
+    saveState(items);
+    renderLog();
+  }
+
+  // --- Események ---
+  levelSel.addEventListener("change", ()=>{
+    refreshWorkoutOptions();
+    workoutSel.selectedIndex = 0;
+    renderWorkout();
+  });
+  workoutSel.addEventListener("change", renderWorkout);
+
+  saveBtn.addEventListener("click", ()=>{
+    const lvl = levelSel.value;
+    const idx = Number(workoutSel.value || 0);
+    const w = PLANS[lvl][idx];
+
+    addItem({
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(),
+      ts: Date.now(),
+      date: dateInp.value || isoToday(),
+      level: lvl,
+      workout: w.name,
+      energy: energySel.value,
+      note: (noteInp.value || "").trim()
+    });
+
+    noteInp.value = "";
+  });
+
+  quickBtn.addEventListener("click", ()=>{
+    const lvl = levelSel.value;
+    const idx = Number(workoutSel.value || 0);
+    const w = PLANS[lvl][idx];
+
+    addItem({
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(),
+      ts: Date.now(),
+      date: dateInp.value || isoToday(),
+      level: lvl,
+      workout: w.name,
+      energy: energySel.value,
+      note: ""
+    });
+  });
+
+  sortBtn.addEventListener("click", ()=>{
+    sortNewToOld = !sortNewToOld;
+    sortBtn.textContent = "Rendezés: " + (sortNewToOld ? "új → régi" : "régi → új");
+    renderLog();
+  });
+
+  searchInp.addEventListener("input", renderLog);
+  clearSearchBtn.addEventListener("click", ()=>{
+    searchInp.value = "";
+    renderLog();
+  });
+
+  exportBtn.addEventListener("click", ()=>{
+    const items = loadState();
+    const payload = {
+      app: "Feri-Edzesnaplo",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      items
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `feri-edzesnaplo-export-${isoToday()}.json`;
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(url), 500);
+  });
+
+  importFile.addEventListener("change", async (e)=>{
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try{
+      const text = await f.text();
+      const data = JSON.parse(text);
+      const items = data.items;
+      if (!Array.isArray(items)) throw new Error("Hibás fájl.");
+      saveState(items);
+      renderLog();
+      alert("Import kész ✅");
+    } catch(err){
+      alert("Import hiba: " + err.message);
+    } finally{
+      importFile.value = "";
+    }
+  });
+
+  wipeBtn.addEventListener("click", ()=>{
+    const ok = confirm("Biztosan töröljünk mindent? (Nincs visszaút)");
+    if (!ok) return;
+    localStorage.removeItem(LS_KEY);
+    renderLog();
+  });
+
+  // --- Indítás ---
+  setOptions();
+  renderLog();
+
+  // --- Service Worker regisztráció ---
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", async ()=>{
+      try{
+        await navigator.serviceWorker.register("./sw.js");
+      } catch(e){
+        // nem baj, böngésző/host függő
+      }
+    });
+  }
+</script>
+</body>
+</html>
